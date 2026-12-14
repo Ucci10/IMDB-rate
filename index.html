@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0d1117">
+<title>Voto IMDB Vocale</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Voto IMDB">
+<style>
+  :root{
+    --bg:#0d1117;
+    --panel:#161b22;
+    --accent:#f5c518; /* giallo IMDB */
+    --accent2:#e0b30f;
+    --text:#e6edf3;
+    --muted:#8b949e;
+    --danger:#f85149;
+    --ok:#3fb950;
+  }
+  *{box-sizing:border-box;}
+  html,body{
+    margin:0;padding:0;height:100%;
+    background:var(--bg);
+    color:var(--text);
+    font-family:-apple-system,Roboto,"Segoe UI",Helvetica,Arial,sans-serif;
+    overflow-x:hidden;
+  }
+  .wrap{
+    max-width:480px;
+    margin:0 auto;
+    min-height:100dvh;
+    display:flex;
+    flex-direction:column;
+    padding:20px 18px calc(env(safe-area-inset-bottom) + 24px);
+  }
+  header{
+    text-align:center;
+    padding:18px 0 10px;
+  }
+  header h1{
+    font-size:1.3rem;
+    margin:0;
+    letter-spacing:.3px;
+  }
+  header h1 span{color:var(--accent);}
+  header p{
+    margin:6px 0 0;
+    font-size:.85rem;
+    color:var(--muted);
+  }
+
+  .mic-zone{
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    gap:16px;
+    padding:24px 0 10px;
+  }
+  .mic-row{
+    display:flex;
+    gap:22px;
+    justify-content:center;
+  }
+  .mic-col{
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:8px;
+  }
+  .mic-label{
+    font-size:.78rem;
+    color:var(--muted);
+    letter-spacing:.5px;
+    text-transform:uppercase;
+  }
+  .mic-btn{
+    width:104px;height:104px;
+    border-radius:50%;
+    border:none;
+    background:radial-gradient(circle at 35% 30%, var(--accent2), #8a6d00 80%);
+    box-shadow:0 0 0 0 rgba(245,197,24,.5);
+    color:#111;
+    font-size:2.1rem;
+    display:flex;align-items:center;justify-content:center;
+    cursor:pointer;
+    transition:transform .15s ease, box-shadow .3s ease;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .mic-btn:active{transform:scale(.94);}
+  .mic-btn.listening{
+    animation:pulse 1.4s infinite;
+    background:radial-gradient(circle at 35% 30%, #ff6b6b, #b02323 80%);
+  }
+  .mic-btn[data-type="series"]{
+    background:radial-gradient(circle at 35% 30%, #6fb1ff, #1b4d8a 80%);
+  }
+  .mic-btn[data-type="series"].listening{
+    animation:pulse 1.4s infinite;
+    background:radial-gradient(circle at 35% 30%, #ff6b6b, #b02323 80%);
+  }
+  @keyframes pulse{
+    0%{box-shadow:0 0 0 0 rgba(255,107,107,.55);}
+    70%{box-shadow:0 0 0 26px rgba(255,107,107,0);}
+    100%{box-shadow:0 0 0 0 rgba(255,107,107,0);}
+  }
+  #status{
+    min-height:22px;
+    font-size:.95rem;
+    color:var(--muted);
+    text-align:center;
+  }
+  #heard{
+    font-size:.85rem;
+    color:var(--accent);
+    text-align:center;
+    min-height:18px;
+  }
+
+  .hint{
+    background:var(--panel);
+    border:1px solid #21262d;
+    border-radius:12px;
+    padding:12px 14px;
+    font-size:.8rem;
+    color:var(--muted);
+    line-height:1.4;
+    margin-top:8px;
+  }
+  .hint b{color:var(--text);}
+
+  #result{
+    margin-top:22px;
+    display:none;
+    background:var(--panel);
+    border:1px solid #21262d;
+    border-radius:16px;
+    padding:16px;
+    gap:14px;
+    animation:fadeIn .25s ease;
+  }
+  @keyframes fadeIn{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:translateY(0);}}
+  #result.show{display:flex;}
+  #poster{
+    width:88px;height:130px;
+    object-fit:cover;
+    border-radius:8px;
+    background:#21262d;
+    flex-shrink:0;
+  }
+  .info{flex:1;min-width:0;}
+  .info h2{
+    margin:0 0 4px;
+    font-size:1.05rem;
+    line-height:1.25;
+  }
+  .info .meta{
+    font-size:.78rem;
+    color:var(--muted);
+    margin-bottom:8px;
+  }
+  .rating{
+    display:flex;
+    align-items:baseline;
+    gap:6px;
+  }
+  .rating .num{
+    font-size:1.8rem;
+    font-weight:700;
+    color:var(--accent);
+  }
+  .rating .of10{color:var(--muted);font-size:.85rem;}
+  .votes{font-size:.72rem;color:var(--muted);margin-top:2px;}
+  .plot{font-size:.78rem;color:var(--muted);margin-top:8px;line-height:1.4;}
+
+  #error{
+    display:none;
+    margin-top:18px;
+    background:#2a1215;
+    border:1px solid var(--danger);
+    color:#ffb4ae;
+    border-radius:12px;
+    padding:12px 14px;
+    font-size:.85rem;
+  }
+  #error.show{display:block;}
+
+  .apikey-box{
+    margin-top:auto;
+    padding-top:18px;
+  }
+  .apikey-box details{
+    background:var(--panel);
+    border:1px solid #21262d;
+    border-radius:12px;
+    padding:10px 14px;
+  }
+  .apikey-box summary{
+    cursor:pointer;
+    font-size:.8rem;
+    color:var(--muted);
+  }
+  .apikey-box input{
+    width:100%;
+    margin-top:10px;
+    padding:10px;
+    border-radius:8px;
+    border:1px solid #30363d;
+    background:#0d1117;
+    color:var(--text);
+    font-size:.85rem;
+  }
+  .apikey-box button{
+    margin-top:8px;
+    width:100%;
+    padding:9px;
+    border-radius:8px;
+    border:none;
+    background:var(--accent);
+    color:#111;
+    font-weight:600;
+    font-size:.85rem;
+    cursor:pointer;
+  }
+  .small-link{
+    display:block;
+    text-align:center;
+    margin-top:6px;
+    font-size:.72rem;
+    color:var(--muted);
+  }
+
+  .lang-row{display:flex;gap:8px;justify-content:center;align-items:center;font-size:.78rem;color:var(--muted);}
+  .lang-chip{padding:6px 14px;border-radius:999px;border:1px solid #30363d;background:var(--panel);color:var(--text);font-size:.8rem;cursor:pointer;}
+  .lang-chip.active{background:var(--accent);color:#111;border-color:var(--accent);font-weight:600;}
+  .type-box{margin-top:14px;background:var(--panel);border:1px solid #21262d;border-radius:12px;padding:12px;}
+  .type-box input{width:100%;padding:11px;border-radius:8px;border:1px solid #30363d;background:#0d1117;color:var(--text);font-size:.95rem;}
+  .type-actions{display:flex;gap:8px;margin-top:8px;}
+  .type-actions button{flex:1;padding:10px;border:none;border-radius:8px;font-weight:600;font-size:.85rem;cursor:pointer;color:#111;background:var(--accent);}
+  .type-actions button.series{background:#6fb1ff;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Voto <span>IMDB</span> a voce</h1>
+    <p>Premi il pulsante e di' titolo e anno</p>
+  </header>
+
+  <div id="installBanner" style="display:none;align-items:center;justify-content:space-between;gap:10px;background:#161b22;border:1px solid #f5c518;border-radius:12px;padding:10px 12px;margin-bottom:6px;">
+    <span style="font-size:.8rem;color:#e6edf3;">Installa l'app sulla schermata Home</span>
+    <button id="installBtn" style="flex-shrink:0;padding:8px 14px;border:none;border-radius:8px;background:#f5c518;color:#111;font-weight:600;font-size:.8rem;cursor:pointer;">Installa</button>
+  </div>
+
+  <div class="mic-zone">
+    <div class="mic-row">
+      <div class="mic-col">
+        <button class="mic-btn" id="micBtnMovie" data-type="movie" aria-label="Cerca film">🎬</button>
+        <div class="mic-label">Film</div>
+      </div>
+      <div class="mic-col">
+        <button class="mic-btn" id="micBtnSeries" data-type="series" aria-label="Cerca serie TV">📺</button>
+        <div class="mic-label">Serie TV</div>
+      </div>
+    </div>
+    <div class="lang-row">
+      <span>Lingua voce:</span>
+      <button class="lang-chip active" id="langIt" data-lang="it-IT">Italiano</button>
+      <button class="lang-chip" id="langEn" data-lang="en-US">English</button>
+    </div>
+    <div id="status">Tocca un pulsante per iniziare</div>
+    <div id="heard"></div>
+  </div>
+
+  <div class="type-box">
+    <input id="titleInput" type="text" placeholder="Oppure scrivi il titolo (es. Inception 2010)" autocomplete="off">
+    <div class="type-actions">
+      <button id="typeMovieBtn">🎬 Cerca film</button>
+      <button id="typeSeriesBtn" class="series">📺 Cerca serie</button>
+    </div>
+  </div>
+
+  <div class="hint">
+    Esempio: <b>"Inception, duemiladieci"</b> oppure <b>"Il Signore degli Anelli, 2001"</b>.
+    Di' titolo e anno, l'app cerca il resto — funziona anche con titoli in italiano.
+  </div>
+
+  <div id="result">
+    <img id="poster" src="" alt="poster">
+    <div class="info">
+      <h2 id="title">—</h2>
+      <div class="meta" id="meta">—</div>
+      <div class="rating">
+        <div class="num" id="rating">—</div>
+        <div class="of10">/10</div>
+      </div>
+      <div class="votes" id="votes"></div>
+      <div class="plot" id="plot"></div>
+    </div>
+  </div>
+
+  <div id="error"></div>
+
+  <div class="apikey-box">
+    <details id="keyDetails">
+      <summary>🔑 Impostazioni chiavi API</summary>
+      <div style="font-size:.75rem;color:var(--muted);margin-top:8px;">OMDB (voto IMDB)</div>
+      <input id="apiKeyInput" type="text" placeholder="Incolla qui la tua API key OMDB">
+      <a class="small-link" href="https://www.omdbapi.com/apikey.aspx" target="_blank" rel="noopener">
+        Non hai una chiave OMDB? Ottienila gratis qui →
+      </a>
+      <div style="font-size:.75rem;color:var(--muted);margin-top:12px;">TMDb (ricerca in italiano)</div>
+      <input id="tmdbKeyInput" type="text" placeholder="Incolla qui la tua API key TMDb (v3 auth)">
+      <a class="small-link" href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">
+        Non hai una chiave TMDb? Ottienila gratis qui →
+      </a>
+      <button id="saveKeyBtn">Salva chiavi</button>
+    </details>
+  </div>
+</div>
+
+<script>
+const micBtnMovie = document.getElementById('micBtnMovie');
+const micBtnSeries = document.getElementById('micBtnSeries');
+const micButtons = [micBtnMovie, micBtnSeries];
+const statusEl = document.getElementById('status');
+const heardEl = document.getElementById('heard');
+const resultEl = document.getElementById('result');
+const errorEl = document.getElementById('error');
+const apiKeyInput = document.getElementById('apiKeyInput');
+const tmdbKeyInput = document.getElementById('tmdbKeyInput');
+const saveKeyBtn = document.getElementById('saveKeyBtn');
+const keyDetails = document.getElementById('keyDetails');
+
+const STORAGE_KEY = 'omdb_api_key';
+const TMDB_STORAGE_KEY = 'tmdb_api_key';
+let savedKey = localStorage.getItem(STORAGE_KEY) || '';
+let savedTmdbKey = localStorage.getItem(TMDB_STORAGE_KEY) || '';
+apiKeyInput.value = savedKey;
+tmdbKeyInput.value = savedTmdbKey;
+if(!savedKey){ keyDetails.open = true; }
+
+saveKeyBtn.addEventListener('click', () => {
+  const v = apiKeyInput.value.trim();
+  const t = tmdbKeyInput.value.trim();
+  if(v){
+    localStorage.setItem(STORAGE_KEY, v);
+    savedKey = v;
+  }
+  if(t){
+    localStorage.setItem(TMDB_STORAGE_KEY, t);
+    savedTmdbKey = t;
+  }
+  keyDetails.open = false;
+  statusEl.textContent = 'Chiavi salvate. Tocca un pulsante per iniziare';
+});
+
+// --- Riconoscimento vocale ---
+const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+let recognizing = false;
+let recognition = null;
+let activeType = null;   // 'movie' | 'series'
+let activeBtn = null;
+
+function setListeningUI(on, btn) {
+  micButtons.forEach(b => b.classList.remove('listening'));
+  if (on && btn) btn.classList.add('listening');
+}
+
+if (SpeechRecognition) {
+  recognition = new SpeechRecognition();
+  recognition.lang = localStorage.getItem('speech_lang') || 'it-IT';
+  recognition.interimResults = false;
+  recognition.maxAlternatives = 1;
+
+  recognition.onstart = () => {
+    recognizing = true;
+    setListeningUI(true, activeBtn);
+    statusEl.textContent = activeType === 'series' ? 'Ti ascolto (serie TV)...' : 'Ti ascolto (film)...';
+    hideResult();
+    hideError();
+  };
+
+  recognition.onerror = (e) => {
+    recognizing = false;
+    setListeningUI(false);
+    let msg = 'Errore nel riconoscimento vocale.';
+    if (e.error === 'not-allowed' || e.error === 'permission-denied') {
+      msg = 'Permesso microfono negato. Abilitalo nelle impostazioni del sito.';
+    } else if (e.error === 'no-speech') {
+      msg = 'Non ho sentito nulla, riprova.';
+    }
+    statusEl.textContent = 'Tocca un pulsante per riprovare';
+    showError(msg);
+  };
+
+  recognition.onend = () => {
+    recognizing = false;
+    setListeningUI(false);
+  };
+
+  recognition.onresult = (event) => {
+    const transcript = event.results[0][0].transcript;
+    heardEl.textContent = '"' + transcript + '"';
+    statusEl.textContent = 'Cerco su IMDB...';
+    processTranscript(transcript, activeType);
+  };
+
+  micButtons.forEach(btn => {
+    btn.addEventListener('click', () => {
+      const type = btn.dataset.type;
+      if (recognizing) {
+        recognition.stop();
+        return;
+      }
+      if (!savedKey) {
+        keyDetails.open = true;
+        showError('Inserisci prima la tua API key OMDB qui sotto.');
+        return;
+      }
+      activeType = type;
+      activeBtn = btn;
+      try {
+        recognition.start();
+      } catch (e) {
+        // già in ascolto o altro problema momentaneo
+      }
+    });
+  });
+} else {
+  statusEl.textContent = 'Il riconoscimento vocale non è supportato in questo browser. Usa Chrome su Android.';
+  micButtons.forEach(b => { b.disabled = true; b.style.opacity = 0.4; });
+}
+
+// --- Lingua del riconoscimento vocale ---
+const langChips = document.querySelectorAll('.lang-chip');
+function applyLang(lang) {
+  langChips.forEach(ch => ch.classList.toggle('active', ch.dataset.lang === lang));
+  if (recognition) recognition.lang = lang;
+  localStorage.setItem('speech_lang', lang);
+}
+langChips.forEach(ch => ch.addEventListener('click', () => applyLang(ch.dataset.lang)));
+applyLang(localStorage.getItem('speech_lang') || 'it-IT');
+
+// --- Ricerca scritta ---
+function typedSearch(type) {
+  const raw = document.getElementById('titleInput').value.trim();
+  if (!raw) { showError('Scrivi prima un titolo.'); return; }
+  if (!savedKey) { keyDetails.open = true; showError('Inserisci prima la tua API key OMDB qui sotto.'); return; }
+  heardEl.textContent = '"' + raw + '"';
+  statusEl.textContent = 'Cerco su IMDB...';
+  hideResult();
+  processTranscript(raw, type);
+}
+document.getElementById('typeMovieBtn').addEventListener('click', () => typedSearch('movie'));
+document.getElementById('typeSeriesBtn').addEventListener('click', () => typedSearch('series'));
+document.getElementById('titleInput').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') typedSearch('movie');
+});
+
+// --- Parsing del parlato: estrae titolo + anno ---
+const NUM_WORDS = {
+  'zero':0,'uno':1,'due':2,'tre':3,'quattro':4,'cinque':5,'sei':6,'sette':7,'otto':8,'nove':9,'dieci':10
+};
+
+function wordsToYear(text) {
+  // Prova prima con cifre dirette (es. "2010", "'99")
+  const digitMatch = text.match(/\b(19|20)\d{2}\b/);
+  if (digitMatch) return digitMatch[0];
+
+  // Prova a convertire anni scritti a parole tipo "duemiladieci" -> gestito da libreria minimale
+  // Fallback semplice: cerca pattern "duemila...", "millenove...", ecc. con conversione approssimata
+  const t = text.toLowerCase();
+  const yearWordMap = [
+    ['duemilaventiquattro','2024'],['duemilaventitre','2023'],['duemilaventitré','2023'],
+    ['duemilaventidue','2022'],['duemilaventuno','2021'],['duemilaventi','2020'],
+    ['duemiladiciannove','2019'],['duemiladiciotto','2018'],['duemiladiciassette','2017'],
+    ['duemilasedici','2016'],['duemilaquindici','2015'],['duemilaquattordici','2014'],
+    ['duemilatredici','2013'],['duemiladodici','2012'],['duemilaundici','2011'],
+    ['duemiladieci','2010'],['duemilanove','2009'],['duemilaotto','2008'],
+    ['duemilasette','2007'],['duemilasei','2006'],['duemilacinque','2005'],
+    ['duemilaquattro','2004'],['duemilatre','2003'],['duemilatré','2003'],
+    ['duemiladue','2002'],['duemilauno','2001'],['duemila','2000'],
+    ['millenovecentonovantanove','1999'],['millenovecentonovantotto','1998'],
+    ['millenovecentonovantasette','1997'],['millenovecentonovantasei','1996'],
+    ['millenovecentonovantacinque','1995'],['millenovecentonovanta','1990'],
+    ['millenovecentottanta','1980'],['millenovecentosettanta','1970']
+  ];
+  for (const [word, year] of yearWordMap) {
+    if (t.replace(/\s/g,'').includes(word)) return year;
+  }
+  return null;
+}
+
+function processTranscript(raw, type) {
+  const year = wordsToYear(raw);
+  let title = raw;
+
+  // Rimuovi l'anno (in cifre) dal titolo se presente
+  title = title.replace(/\b(19|20)\d{2}\b/, '');
+  // Rimuovi parole di collegamento comuni
+  title = title.replace(/\b(del|dell'anno|anno|nel)\b/gi, '');
+  // Rimuovi virgole/punteggiatura finale e spazi doppi
+  title = title.replace(/[,.-]+/g, ' ').replace(/\s+/g, ' ').trim();
+
+  if (!title) {
+    statusEl.textContent = 'Non ho capito il titolo, riprova';
+    showError('Prova a dire chiaramente: "Titolo, anno".');
+    return;
+  }
+
+  searchOMDB(title, year, type);
+}
+
+// --- Ricerca: prova prima TMDb in italiano (trova l'ID IMDB), poi interroga OMDB per il voto ---
+async function searchOMDB(title, year, type) {
+  hideError();
+  const omdbType = type === 'series' ? 'series' : 'movie';
+
+  try {
+    let imdbId = null;
+    let tmdbInfo = null; // { titleIt, overviewIt, posterUrl }
+
+    if (savedTmdbKey) {
+      const tmdbResult = await searchTMDb(title, year, type);
+      if (tmdbResult) {
+        imdbId = tmdbResult.imdbId;
+        tmdbInfo = tmdbResult.info;
+      }
+    }
+
+    let data;
+    if (imdbId) {
+      // Voto IMDB preciso tramite ID
+      const res = await fetch(`https://www.omdbapi.com/?apikey=${encodeURIComponent(savedKey)}&i=${imdbId}`);
+      data = await res.json();
+    } else {
+      // Fallback: ricerca diretta su OMDB con il testo così com'è (funziona se il titolo è già in inglese)
+      let url = `https://www.omdbapi.com/?apikey=${encodeURIComponent(savedKey)}&type=${omdbType}&t=${encodeURIComponent(title)}`;
+      if (year) url += `&y=${year}`;
+      let res = await fetch(url);
+      data = await res.json();
+      if (data.Response === 'False' && year) {
+        res = await fetch(`https://www.omdbapi.com/?apikey=${encodeURIComponent(savedKey)}&type=${omdbType}&t=${encodeURIComponent(title)}`);
+        data = await res.json();
+      }
+    }
+
+    if (!data || data.Response === 'False') {
+      statusEl.textContent = 'Tocca un pulsante per riprovare';
+      const label = omdbType === 'series' ? 'serie TV' : 'film';
+      const suggestion = savedTmdbKey ? '' : ' Prova ad aggiungere la chiave TMDb nelle impostazioni per la ricerca in italiano.';
+      showError(`Non trovato tra le ${label}: "${title}"${year ? ' (' + year + ')' : ''}.${suggestion}`);
+      return;
+    }
+
+    showResult(data, tmdbInfo);
+    statusEl.textContent = 'Tocca un pulsante per una nuova ricerca';
+  } catch (err) {
+    statusEl.textContent = 'Tocca un pulsante per riprovare';
+    showError('Errore di rete o chiave API non valida.');
+  }
+}
+
+async function searchTMDb(title, year, type) {
+  const kind = type === 'series' ? 'tv' : 'movie';
+  const yearParam = year
+    ? (kind === 'tv' ? `&first_air_date_year=${year}` : `&year=${year}`)
+    : '';
+  const key = encodeURIComponent(savedTmdbKey);
+
+  // Cerca in italiano, poi in inglese; con l'anno, poi senza
+  const attempts = [];
+  for (const lang of ['it-IT', 'en-US']) {
+    if (yearParam) attempts.push({ lang, yp: yearParam });
+    attempts.push({ lang, yp: '' });
+  }
+
+  let best = null;
+  for (const a of attempts) {
+    const url = `https://api.themoviedb.org/3/search/${kind}?api_key=${key}&language=${a.lang}&query=${encodeURIComponent(title)}${a.yp}`;
+    const r = await fetch(url);
+    const d = await r.json();
+    if (d.results && d.results.length) { best = d.results[0]; break; }
+  }
+  if (!best) return null;
+
+  // Dettagli sempre in italiano (titolo, trama, poster) + ID IMDB
+  const detRes = await fetch(`https://api.themoviedb.org/3/${kind}/${best.id}?api_key=${key}&language=it-IT&append_to_response=external_ids`);
+  const det = await detRes.json();
+  const imdbId = det.external_ids && det.external_ids.imdb_id;
+  if (!imdbId) return null;
+
+  return {
+    imdbId,
+    info: {
+      titleIt: det.title || det.name || best.title || best.name || '',
+      overviewIt: det.overview || best.overview || '',
+      posterUrl: (det.poster_path || best.poster_path) ? `https://image.tmdb.org/t/p/w342${det.poster_path || best.poster_path}` : null
+    }
+  };
+}
+
+function showResult(data, tmdbInfo) {
+  const posterUrl = (tmdbInfo && tmdbInfo.posterUrl)
+    ? tmdbInfo.posterUrl
+    : (data.Poster && data.Poster !== 'N/A' ? data.Poster : null);
+
+  document.getElementById('poster').src = posterUrl
+    ? posterUrl
+    : 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="88" height="130"><rect width="100%25" height="100%25" fill="%2321262d"/></svg>';
+
+  const displayTitle = (tmdbInfo && tmdbInfo.titleIt) ? tmdbInfo.titleIt : data.Title;
+  document.getElementById('title').textContent = displayTitle + (data.Year ? ` (${data.Year})` : '');
+  document.getElementById('meta').textContent = [data.Type, data.Genre, data.Runtime].filter(Boolean).join(' • ');
+  document.getElementById('rating').textContent = data.imdbRating && data.imdbRating !== 'N/A' ? data.imdbRating : '—';
+  document.getElementById('votes').textContent = data.imdbVotes && data.imdbVotes !== 'N/A' ? `${data.imdbVotes} voti su IMDB` : '';
+
+  const displayPlot = (tmdbInfo && tmdbInfo.overviewIt) ? tmdbInfo.overviewIt : (data.Plot && data.Plot !== 'N/A' ? data.Plot : '');
+  document.getElementById('plot').textContent = displayPlot;
+  resultEl.classList.add('show');
+}
+
+function hideResult() {
+  resultEl.classList.remove('show');
+}
+function showError(msg) {
+  errorEl.textContent = msg;
+  errorEl.classList.add('show');
+}
+function hideError() {
+  errorEl.classList.remove('show');
+}
+
+// --- Registrazione service worker (necessaria per l'installazione come PWA) ---
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(() => {
+      // se il sito non è servito su HTTPS/localhost la registrazione fallisce silenziosamente
+    });
+  });
+}
+
+// --- Prompt di installazione personalizzato ---
+let deferredInstallPrompt = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  const banner = document.getElementById('installBanner');
+  if (banner) banner.style.display = 'flex';
+});
+
+const installBtn = document.getElementById('installBtn');
+if (installBtn) {
+  installBtn.addEventListener('click', async () => {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+    document.getElementById('installBanner').style.display = 'none';
+  });
+}
+window.addEventListener('appinstalled', () => {
+  const banner = document.getElementById('installBanner');
+  if (banner) banner.style.display = 'none';
+});
+</script>
+</body>
+</html>
