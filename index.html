@@ -311,12 +311,12 @@
     <details id="keyDetails">
       <summary>🔑 Impostazioni chiavi API</summary>
       <div style="font-size:.75rem;color:var(--muted);margin-top:8px;">OMDB (voto IMDB)</div>
-     <input id="apiKeyInput" type="text" value="44324261">
+      <input id="apiKeyInput" type="text" placeholder="Incolla qui la tua API key OMDB">
       <a class="small-link" href="https://www.omdbapi.com/apikey.aspx" target="_blank" rel="noopener">
         Non hai una chiave OMDB? Ottienila gratis qui →
       </a>
       <div style="font-size:.75rem;color:var(--muted);margin-top:12px;">TMDb (ricerca in italiano)</div>
-     <input id="tmdbKeyInput" type="text" value="d9a35a442b4569258811c46cfcacf396">
+      <input id="tmdbKeyInput" type="text" placeholder="Incolla qui la tua API key TMDb (v3 auth)">
       <a class="small-link" href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">
         Non hai una chiave TMDb? Ottienila gratis qui →
       </a>
@@ -338,10 +338,16 @@ const tmdbKeyInput = document.getElementById('tmdbKeyInput');
 const saveKeyBtn = document.getElementById('saveKeyBtn');
 const keyDetails = document.getElementById('keyDetails');
 
+// ====== CHIAVI NEL FILE (opzionale) ======
+// Scrivi le tue chiavi tra gli apici per averle sempre disponibili senza inserirle dall'app.
+// Se lasciate vuote, l'app usa quelle inserite dalle impostazioni (salvate sul telefono).
+const FILE_OMDB_KEY = '44324261';
+const FILE_TMDB_KEY = 'd9a35a442b4569258811c46cfcacf396';
+// =========================================
 const STORAGE_KEY = 'omdb_api_key';
 const TMDB_STORAGE_KEY = 'tmdb_api_key';
-let savedKey = localStorage.getItem(STORAGE_KEY) || '';
-let savedTmdbKey = localStorage.getItem(TMDB_STORAGE_KEY) || '';
+let savedKey = FILE_OMDB_KEY || localStorage.getItem(STORAGE_KEY) || '';
+let savedTmdbKey = FILE_TMDB_KEY || localStorage.getItem(TMDB_STORAGE_KEY) || '';
 apiKeyInput.value = savedKey;
 tmdbKeyInput.value = savedTmdbKey;
 if(!savedKey){ keyDetails.open = true; }
