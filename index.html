@@ -141,6 +141,7 @@
     flex-direction:column;
     gap:12px;
   }
+  .imdb-link{display:inline-block;margin-top:10px;padding:6px 12px;border-radius:8px;background:var(--accent);color:#111;font-size:.78rem;font-weight:600;text-decoration:none;}
   .results-title{font-size:.8rem;color:var(--muted);text-align:center;}
   .card{
     display:flex;
@@ -645,6 +646,7 @@ function showResults(items) {
           <div class="rating"><div class="num">${hasR ? esc(data.imdbRating) : '—'}</div><div class="of10">/10</div></div>
           <div class="votes">${hasV ? esc(data.imdbVotes) + ' voti su IMDB' : (hasR ? '' : 'Nessun voto disponibile su IMDB')}</div>
           <div class="plot">${esc(plot)}</div>
+          ${data.imdbID ? `<a class="imdb-link" href="https://www.imdb.com/title/${esc(data.imdbID)}/" target="_blank" rel="noopener">Apri su IMDb ↗</a>` : ''}
         </div>
       </div>`;
   }).join('');

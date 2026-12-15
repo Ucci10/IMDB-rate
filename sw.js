@@ -1,4 +1,4 @@
-const CACHE_NAME = 'voto-imdb-v5';
+const CACHE_NAME = 'voto-imdb-v6';
 const ASSETS = [
   './index.html',
   './manifest.json',
