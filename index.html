@@ -138,16 +138,22 @@
   #result{
     margin-top:22px;
     display:none;
+    flex-direction:column;
+    gap:12px;
+  }
+  .results-title{font-size:.8rem;color:var(--muted);text-align:center;}
+  .card{
+    display:flex;
     background:var(--panel);
     border:1px solid #21262d;
     border-radius:16px;
-    padding:16px;
+    padding:14px;
     gap:14px;
     animation:fadeIn .25s ease;
   }
   @keyframes fadeIn{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:translateY(0);}}
   #result.show{display:flex;}
-  #poster{
+  .poster{
     width:88px;height:130px;
     object-fit:cover;
     border-radius:8px;
@@ -291,19 +297,7 @@
     Di' titolo e anno, l'app cerca il resto — funziona anche con titoli in italiano.
   </div>
 
-  <div id="result">
-    <img id="poster" src="" alt="poster">
-    <div class="info">
-      <h2 id="title">—</h2>
-      <div class="meta" id="meta">—</div>
-      <div class="rating">
-        <div class="num" id="rating">—</div>
-        <div class="of10">/10</div>
-      </div>
-      <div class="votes" id="votes"></div>
-      <div class="plot" id="plot"></div>
-    </div>
-  </div>
+  <div id="result"></div>
 
   <div id="error"></div>
 
@@ -341,8 +335,8 @@ const keyDetails = document.getElementById('keyDetails');
 // ====== CHIAVI NEL FILE (opzionale) ======
 // Scrivi le tue chiavi tra gli apici per averle sempre disponibili senza inserirle dall'app.
 // Se lasciate vuote, l'app usa quelle inserite dalle impostazioni (salvate sul telefono).
-const FILE_OMDB_KEY = '44324261';
-const FILE_TMDB_KEY = 'd9a35a442b4569258811c46cfcacf396';
+const FILE_OMDB_KEY = '';
+const FILE_TMDB_KEY = '';
 // =========================================
 const STORAGE_KEY = 'omdb_api_key';
 const TMDB_STORAGE_KEY = 'tmdb_api_key';
@@ -524,41 +518,48 @@ function processTranscript(raw, type) {
   searchOMDB(title, year, type);
 }
 
-// --- Ricerca: prova prima TMDb in italiano (trova l'ID IMDB), poi interroga OMDB per il voto ---
+// --- Ricerca: TMDb trova i candidati (anche in italiano), OMDB fornisce il voto IMDB ---
+const MAX_RESULTS = 5;
+
+async function omdbById(id) {
+  const res = await fetch(`https://www.omdbapi.com/?apikey=${encodeURIComponent(savedKey)}&i=${id}`);
+  return res.json();
+}
+
+// Ricerca diretta su OMDB: restituisce fino a 5 ID IMDB (utile senza TMDb o per titoli inglesi)
+async function omdbSearchIds(title, year, omdbType) {
+  const base = `https://www.omdbapi.com/?apikey=${encodeURIComponent(savedKey)}&type=${omdbType}&s=${encodeURIComponent(title)}`;
+  let d = await (await fetch(year ? base + `&y=${year}` : base)).json();
+  if (d.Response === 'False' && year) d = await (await fetch(base)).json();
+  return (d.Search || []).slice(0, MAX_RESULTS).map(x => x.imdbID);
+}
+
 async function searchOMDB(title, year, type) {
   hideError();
   const omdbType = type === 'series' ? 'series' : 'movie';
 
   try {
-    let imdbId = null;
-    let tmdbInfo = null; // { titleIt, overviewIt, posterUrl }
+    let items = []; // { data, info }
 
+    // 1) Candidati da TMDb (anche titoli italiani)
     if (savedTmdbKey) {
-      const tmdbResult = await searchTMDb(title, year, type);
-      if (tmdbResult) {
-        imdbId = tmdbResult.imdbId;
-        tmdbInfo = tmdbResult.info;
-      }
+      const candidates = await searchTMDbCandidates(title, year, type);
+      const datas = await Promise.all(candidates.map(cand => omdbById(cand.imdbId)));
+      candidates.forEach((cand, i) => {
+        if (datas[i] && datas[i].Response !== 'False') items.push({ data: datas[i], info: cand.info });
+      });
     }
 
-    let data;
-    if (imdbId) {
-      // Voto IMDB preciso tramite ID
-      const res = await fetch(`https://www.omdbapi.com/?apikey=${encodeURIComponent(savedKey)}&i=${imdbId}`);
-      data = await res.json();
-    } else {
-      // Fallback: ricerca diretta su OMDB con il testo così com'è (funziona se il titolo è già in inglese)
-      let url = `https://www.omdbapi.com/?apikey=${encodeURIComponent(savedKey)}&type=${omdbType}&t=${encodeURIComponent(title)}`;
-      if (year) url += `&y=${year}`;
-      let res = await fetch(url);
-      data = await res.json();
-      if (data.Response === 'False' && year) {
-        res = await fetch(`https://www.omdbapi.com/?apikey=${encodeURIComponent(savedKey)}&type=${omdbType}&t=${encodeURIComponent(title)}`);
-        data = await res.json();
-      }
+    // 2) Se TMDb non ha dato nulla, ricerca diretta su OMDB
+    if (!items.length) {
+      const ids = await omdbSearchIds(title, year, omdbType);
+      const datas = await Promise.all(ids.map(omdbById));
+      datas.forEach(d => { if (d && d.Response !== 'False') items.push({ data: d, info: null }); });
     }
 
-    if (!data || data.Response === 'False') {
+    items = items.slice(0, MAX_RESULTS);
+
+    if (!items.length) {
       statusEl.textContent = 'Tocca un pulsante per riprovare';
       const label = omdbType === 'series' ? 'serie TV' : 'film';
       const suggestion = savedTmdbKey ? '' : ' Prova ad aggiungere la chiave TMDb nelle impostazioni per la ricerca in italiano.';
@@ -566,7 +567,7 @@ async function searchOMDB(title, year, type) {
       return;
     }
 
-    showResult(data, tmdbInfo);
+    showResults(items);
     statusEl.textContent = 'Tocca un pulsante per una nuova ricerca';
   } catch (err) {
     statusEl.textContent = 'Tocca un pulsante per riprovare';
@@ -574,62 +575,80 @@ async function searchOMDB(title, year, type) {
   }
 }
 
-async function searchTMDb(title, year, type) {
+// Restituisce fino a 5 candidati (con ID IMDB) ordinati per rilevanza
+async function searchTMDbCandidates(title, year, type) {
   const kind = type === 'series' ? 'tv' : 'movie';
   const yearParam = year
     ? (kind === 'tv' ? `&first_air_date_year=${year}` : `&year=${year}`)
     : '';
   const key = encodeURIComponent(savedTmdbKey);
 
-  // Cerca in italiano, poi in inglese; con l'anno, poi senza
   const attempts = [];
   for (const lang of ['it-IT', 'en-US']) {
     if (yearParam) attempts.push({ lang, yp: yearParam });
     attempts.push({ lang, yp: '' });
   }
 
-  let best = null;
+  const seen = new Set();
+  const results = [];
   for (const a of attempts) {
+    if (results.length >= MAX_RESULTS) break;
     const url = `https://api.themoviedb.org/3/search/${kind}?api_key=${key}&language=${a.lang}&query=${encodeURIComponent(title)}${a.yp}`;
-    const r = await fetch(url);
-    const d = await r.json();
-    if (d.results && d.results.length) { best = d.results[0]; break; }
-  }
-  if (!best) return null;
-
-  // Dettagli sempre in italiano (titolo, trama, poster) + ID IMDB
-  const detRes = await fetch(`https://api.themoviedb.org/3/${kind}/${best.id}?api_key=${key}&language=it-IT&append_to_response=external_ids`);
-  const det = await detRes.json();
-  const imdbId = det.external_ids && det.external_ids.imdb_id;
-  if (!imdbId) return null;
-
-  return {
-    imdbId,
-    info: {
-      titleIt: det.title || det.name || best.title || best.name || '',
-      overviewIt: det.overview || best.overview || '',
-      posterUrl: (det.poster_path || best.poster_path) ? `https://image.tmdb.org/t/p/w342${det.poster_path || best.poster_path}` : null
+    const d = await (await fetch(url)).json();
+    for (const r of (d.results || [])) {
+      if (!seen.has(r.id)) { seen.add(r.id); results.push(r); }
+      if (results.length >= MAX_RESULTS) break;
     }
-  };
+  }
+
+  const dets = await Promise.all(results.map(r =>
+    fetch(`https://api.themoviedb.org/3/${kind}/${r.id}?api_key=${key}&language=it-IT&append_to_response=external_ids`).then(x => x.json())
+  ));
+
+  const candidates = [];
+  results.forEach((r, i) => {
+    const det = dets[i];
+    const imdbId = det && det.external_ids && det.external_ids.imdb_id;
+    if (!imdbId) return;
+    candidates.push({
+      imdbId,
+      info: {
+        titleIt: det.title || det.name || r.title || r.name || '',
+        overviewIt: det.overview || r.overview || '',
+        posterUrl: (det.poster_path || r.poster_path) ? `https://image.tmdb.org/t/p/w342${det.poster_path || r.poster_path}` : null
+      }
+    });
+  });
+  return candidates;
 }
 
-function showResult(data, tmdbInfo) {
-  const posterUrl = (tmdbInfo && tmdbInfo.posterUrl)
-    ? tmdbInfo.posterUrl
-    : (data.Poster && data.Poster !== 'N/A' ? data.Poster : null);
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+}
 
-  document.getElementById('poster').src = posterUrl
-    ? posterUrl
-    : 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="88" height="130"><rect width="100%25" height="100%25" fill="%2321262d"/></svg>';
+const NO_POSTER = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="88" height="130"><rect width="100%25" height="100%25" fill="%2321262d"/></svg>';
 
-  const displayTitle = (tmdbInfo && tmdbInfo.titleIt) ? tmdbInfo.titleIt : data.Title;
-  document.getElementById('title').textContent = displayTitle + (data.Year ? ` (${data.Year})` : '');
-  document.getElementById('meta').textContent = [data.Type, data.Genre, data.Runtime].filter(Boolean).join(' • ');
-  document.getElementById('rating').textContent = data.imdbRating && data.imdbRating !== 'N/A' ? data.imdbRating : '—';
-  document.getElementById('votes').textContent = data.imdbVotes && data.imdbVotes !== 'N/A' ? `${data.imdbVotes} voti su IMDB` : '';
-
-  const displayPlot = (tmdbInfo && tmdbInfo.overviewIt) ? tmdbInfo.overviewIt : (data.Plot && data.Plot !== 'N/A' ? data.Plot : '');
-  document.getElementById('plot').textContent = displayPlot;
+function showResults(items) {
+  const cards = items.map(({ data, info }) => {
+    const posterUrl = (info && info.posterUrl) ? info.posterUrl : (data.Poster && data.Poster !== 'N/A' ? data.Poster : null);
+    const title = (info && info.titleIt) ? info.titleIt : data.Title;
+    const hasR = data.imdbRating && data.imdbRating !== 'N/A';
+    const hasV = data.imdbVotes && data.imdbVotes !== 'N/A';
+    const plot = (info && info.overviewIt) ? info.overviewIt : (data.Plot && data.Plot !== 'N/A' ? data.Plot : '');
+    const meta = [data.Type, data.Genre && data.Genre !== 'N/A' ? data.Genre : '', data.Runtime && data.Runtime !== 'N/A' ? data.Runtime : ''].filter(Boolean).join(' • ');
+    return `
+      <div class="card">
+        <img class="poster" src="${esc(posterUrl || NO_POSTER)}" alt="poster">
+        <div class="info">
+          <h2>${esc(title)}${data.Year ? ` (${esc(data.Year)})` : ''}</h2>
+          <div class="meta">${esc(meta)}</div>
+          <div class="rating"><div class="num">${hasR ? esc(data.imdbRating) : '—'}</div><div class="of10">/10</div></div>
+          <div class="votes">${hasV ? esc(data.imdbVotes) + ' voti su IMDB' : (hasR ? '' : 'Nessun voto disponibile su IMDB')}</div>
+          <div class="plot">${esc(plot)}</div>
+        </div>
+      </div>`;
+  }).join('');
+  resultEl.innerHTML = `<div class="results-title">${items.length} ${items.length === 1 ? 'risultato' : 'risultati'}</div>` + cards;
   resultEl.classList.add('show');
 }
 
