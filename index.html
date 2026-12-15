@@ -568,6 +568,7 @@ async function searchOMDB(title, year, type) {
       return;
     }
 
+    await enrichRatings(items);
     showResults(items);
     statusEl.textContent = 'Tocca un pulsante per una nuova ricerca';
   } catch (err) {
@@ -616,11 +617,39 @@ async function searchTMDbCandidates(title, year, type) {
       info: {
         titleIt: det.title || det.name || r.title || r.name || '',
         overviewIt: det.overview || r.overview || '',
-        posterUrl: (det.poster_path || r.poster_path) ? `https://image.tmdb.org/t/p/w342${det.poster_path || r.poster_path}` : null
+        posterUrl: (det.poster_path || r.poster_path) ? `https://image.tmdb.org/t/p/w342${det.poster_path || r.poster_path}` : null,
+        tmdbRating: (det.vote_count > 0 && det.vote_average > 0) ? det.vote_average : null,
+        tmdbVotes: det.vote_count || 0
       }
     });
   });
   return candidates;
+}
+
+// Se OMDB non ha (ancora) il voto, prova una fonte alternativa con i dati IMDb,
+// e in ultima istanza il voto TMDb (indicato chiaramente come tale).
+async function enrichRatings(items) {
+  const missing = items.filter(it => !(it.data.imdbRating && it.data.imdbRating !== 'N/A') && it.data.imdbID);
+  if (!missing.length) return;
+  try {
+    const qs = missing.map(it => 'id=' + encodeURIComponent(it.data.imdbID)).join('&');
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 6000);
+    const r = await fetch('https://api.agregarr.org/api/ratings?' + qs, { signal: ctrl.signal });
+    clearTimeout(timer);
+    const arr = await r.json();
+    (Array.isArray(arr) ? arr : []).forEach(x => {
+      if (x && x.rating != null) {
+        const it = missing.find(m => m.data.imdbID === x.imdbId);
+        if (it) it.alt = { value: Number(x.rating).toFixed(1), votes: x.votes, source: 'imdb' };
+      }
+    });
+  } catch (e) { /* fonte alternativa non raggiungibile: si passa al voto TMDb */ }
+  missing.forEach(it => {
+    if (!it.alt && it.info && it.info.tmdbRating) {
+      it.alt = { value: Number(it.info.tmdbRating).toFixed(1), votes: it.info.tmdbVotes, source: 'tmdb' };
+    }
+  });
 }
 
 function esc(s) {
@@ -630,21 +659,40 @@ function esc(s) {
 const NO_POSTER = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="88" height="130"><rect width="100%25" height="100%25" fill="%2321262d"/></svg>';
 
 function showResults(items) {
-  const cards = items.map(({ data, info }) => {
+  const cards = items.map(({ data, info, alt }) => {
     const posterUrl = (info && info.posterUrl) ? info.posterUrl : (data.Poster && data.Poster !== 'N/A' ? data.Poster : null);
     const title = (info && info.titleIt) ? info.titleIt : data.Title;
     const hasR = data.imdbRating && data.imdbRating !== 'N/A';
     const hasV = data.imdbVotes && data.imdbVotes !== 'N/A';
     const plot = (info && info.overviewIt) ? info.overviewIt : (data.Plot && data.Plot !== 'N/A' ? data.Plot : '');
     const meta = [data.Type, data.Genre && data.Genre !== 'N/A' ? data.Genre : '', data.Runtime && data.Runtime !== 'N/A' ? data.Runtime : ''].filter(Boolean).join(' • ');
+
+    let ratingText = '—', votesText = '', note = '', numStyle = '';
+    if (hasR) {
+      ratingText = data.imdbRating;
+      votesText = hasV ? data.imdbVotes + ' voti su IMDB' : '';
+    } else if (alt && alt.source === 'imdb') {
+      ratingText = alt.value;
+      votesText = alt.votes ? Number(alt.votes).toLocaleString('it-IT') + ' voti su IMDB' : '';
+      note = 'Voto IMDb da fonte alternativa (OMDB non ancora aggiornato)';
+    } else if (alt && alt.source === 'tmdb') {
+      ratingText = alt.value;
+      votesText = alt.votes ? Number(alt.votes).toLocaleString('it-IT') + ' voti su TMDb' : '';
+      note = 'Voto TMDb: il voto IMDB non è ancora disponibile';
+      numStyle = ' style="color:#6fb1ff"';
+    } else {
+      note = 'Nessun voto disponibile su IMDB';
+    }
+
     return `
       <div class="card">
         <img class="poster" src="${esc(posterUrl || NO_POSTER)}" alt="poster">
         <div class="info">
           <h2>${esc(title)}${data.Year ? ` (${esc(data.Year)})` : ''}</h2>
           <div class="meta">${esc(meta)}</div>
-          <div class="rating"><div class="num">${hasR ? esc(data.imdbRating) : '—'}</div><div class="of10">/10</div></div>
-          <div class="votes">${hasV ? esc(data.imdbVotes) + ' voti su IMDB' : (hasR ? '' : 'Nessun voto disponibile su IMDB')}</div>
+          <div class="rating"><div class="num"${numStyle}>${esc(ratingText)}</div><div class="of10">/10</div></div>
+          <div class="votes">${esc(votesText)}</div>
+          ${note ? `<div class="votes" style="margin-top:4px;">${esc(note)}</div>` : ''}
           <div class="plot">${esc(plot)}</div>
           ${data.imdbID ? `<a class="imdb-link" href="https://www.imdb.com/title/${esc(data.imdbID)}/" target="_blank" rel="noopener">Apri su IMDb ↗</a>` : ''}
         </div>

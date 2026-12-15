@@ -1,4 +1,4 @@
-const CACHE_NAME = 'voto-imdb-v6';
+const CACHE_NAME = 'voto-imdb-v7';
 const ASSETS = [
   './index.html',
   './manifest.json',
@@ -29,10 +29,8 @@ self.addEventListener('activate', (event) => {
 // sempre andare in rete per restituire dati aggiornati.
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
-  const isApiCall = url.hostname.includes('omdbapi.com') || url.hostname.includes('themoviedb.org') || url.hostname.includes('tmdb.org');
-
-  if (isApiCall) {
-    return; // lascia passare alla rete normalmente
+  if (url.origin !== self.location.origin) {
+    return; // API esterne (OMDB, TMDb, ecc.): sempre in rete, mai in cache
   }
 
   event.respondWith(
